@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Datasets & Large Data
+data/raw/*
+data/processed/*
+data/Data/
+data/Data*
+
+# Model weights
+models/checkpoints/
+models/*.pth
+models/*.pt
+
+# Experiment outputs
+results/gradcam/
+results/figures/
+
+# Node / React Frontend
+node_modules/
+app/frontend/node_modules/
+app/frontend/dist/
+
+# Environment variables & secrets
+.env
+.env.*
+
+# Jupyter & IDE
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.hallmark/
+.claude/
