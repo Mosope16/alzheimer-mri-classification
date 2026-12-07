@@ -34,3 +34,5 @@ app/frontend/dist/
 .idea/
 .hallmark/
 .claude/
+data/archive.zip
+data/README.md

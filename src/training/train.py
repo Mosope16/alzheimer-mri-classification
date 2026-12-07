@@ -31,7 +31,31 @@ def get_transforms(image_size):
     return train_transform, val_transform
 
 
-def train_one_epoch(model, dataloader, criterion, optimizer, device):
+def freeze_backbone(model, model_name):
+    """Freeze backbone layers for transfer learning."""
+    if model_name == 'resnet50':
+        for name, param in model.named_parameters():
+            if not name.startswith('fc.'):
+                param.requires_grad = False
+            else:
+                param.requires_grad = True
+    elif model_name == 'efficientnet_b0':
+        for name, param in model.named_parameters():
+            if not name.startswith('classifier.'):
+                param.requires_grad = False
+            else:
+                param.requires_grad = True
+    return model
+
+
+def unfreeze_backbone(model, model_name):
+    """Unfreeze all layers for fine-tuning."""
+    for param in model.parameters():
+        param.requires_grad = True
+    return model
+
+
+def train_one_epoch(model, dataloader, criterion, optimizer, device, scaler=None, use_amp=False):
     model.train()
     running_loss = 0.0
     correct = 0
@@ -41,10 +65,19 @@ def train_one_epoch(model, dataloader, criterion, optimizer, device):
         images, labels = images.to(device), labels.to(device)
 
         optimizer.zero_grad()
-        outputs = model(images)
-        loss = criterion(outputs, labels)
-        loss.backward()
-        optimizer.step()
+
+        if use_amp and scaler is not None:
+            with torch.cuda.amp.autocast():
+                outputs = model(images)
+                loss = criterion(outputs, labels)
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
+        else:
+            outputs = model(images)
+            loss = criterion(outputs, labels)
+            loss.backward()
+            optimizer.step()
 
         running_loss += loss.item() * images.size(0)
         _, predicted = torch.max(outputs, 1)
@@ -56,7 +89,7 @@ def train_one_epoch(model, dataloader, criterion, optimizer, device):
     return epoch_loss, epoch_acc
 
 
-def validate(model, dataloader, criterion, device):
+def validate(model, dataloader, criterion, device, use_amp=False):
     model.eval()
     running_loss = 0.0
     correct = 0
@@ -65,8 +98,14 @@ def validate(model, dataloader, criterion, device):
     with torch.no_grad():
         for images, labels in dataloader:
             images, labels = images.to(device), labels.to(device)
-            outputs = model(images)
-            loss = criterion(outputs, labels)
+
+            if use_amp:
+                with torch.cuda.amp.autocast():
+                    outputs = model(images)
+                    loss = criterion(outputs, labels)
+            else:
+                outputs = model(images)
+                loss = criterion(outputs, labels)
 
             running_loss += loss.item() * images.size(0)
             _, predicted = torch.max(outputs, 1)
@@ -96,16 +135,41 @@ def train_model(model_name, config):
     num_classes = len(train_dataset.classes) if hasattr(train_dataset, 'classes') else 4
     model = get_model(model_name, num_classes=num_classes).to(device)
 
-    criterion = nn.CrossEntropyLoss()
-    optimizer = optim.Adam(model.parameters(), lr=config["learning_rate"])
+    # Freeze backbone for transfer learning (if pretrained model)
+    if model_name in ['resnet50', 'efficientnet_b0'] and config.get("freeze_backbone_epochs", 0) > 0:
+        model = freeze_backbone(model, model_name)
+        print(f"Backbone frozen for {model_name} (first {config['freeze_backbone_epochs']} epochs)")
+
+    # Class-weighted loss to counter severe imbalance (Non Demented dominates)
+    from collections import Counter
+    counts = Counter(label for _, label in train_dataset.samples)
+    weights = torch.tensor(
+        [len(train_dataset.samples) / counts[c] for c in range(len(counts))],
+        dtype=torch.float32,
+    )
+    criterion = nn.CrossEntropyLoss(weight=weights.to(device))
+    print(f"Class weights: {weights.tolist()}")
+    optimizer = optim.Adam(filter(lambda p: p.requires_grad, model.parameters()), lr=config["learning_rate"])
+
+    # AMP scaler for mixed precision training
+    scaler = torch.cuda.amp.GradScaler() if config.get("use_amp", False) and device.type == 'cuda' else None
+    use_amp = config.get("use_amp", False) and device.type == 'cuda'
 
     best_val_acc = 0.0
     output_dir = config["output_dir"]
     os.makedirs(output_dir, exist_ok=True)
 
+    freeze_epochs = config.get("freeze_backbone_epochs", 0)
+
     for epoch in range(config["num_epochs"]):
-        train_loss, train_acc = train_one_epoch(model, train_loader, criterion, optimizer, device)
-        val_loss, val_acc = validate(model, val_loader, criterion, device)
+        # Unfreeze backbone after freeze_epochs
+        if epoch == freeze_epochs and model_name in ['resnet50', 'efficientnet_b0'] and freeze_epochs > 0:
+            model = unfreeze_backbone(model, model_name)
+            optimizer = optim.Adam(model.parameters(), lr=config["learning_rate"])
+            print(f"  Backbone unfrozen for {model_name} at epoch {epoch+1}")
+
+        train_loss, train_acc = train_one_epoch(model, train_loader, criterion, optimizer, device, scaler, use_amp)
+        val_loss, val_acc = validate(model, val_loader, criterion, device, use_amp)
 
         print(f"Epoch {epoch+1}/{config['num_epochs']}: "
               f"Train Loss: {train_loss:.4f}, Train Acc: {train_acc:.4f}, "

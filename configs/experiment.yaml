@@ -1,12 +1,13 @@
 data_dir: "data/Data"
 output_dir: "models/checkpoints"
 train_split: 0.7
-batch_size: 16
-num_epochs: 1
-learning_rate: 0.001
+batch_size: 8
+num_epochs: 15
+learning_rate: 0.0001
 image_size: 224
 random_seed: 42
+use_amp: true
+freeze_backbone_epochs: 5
 models:
-  - "custom_cnn"
   - "resnet50"
   - "efficientnet_b0"
