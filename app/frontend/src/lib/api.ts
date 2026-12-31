@@ -1,6 +1,5 @@
 export const CLASS_NAMES = [
   'Mild Dementia',
-  'Moderate Dementia',
   'Non Demented',
   'Very mild Dementia',
 ] as const
@@ -29,7 +28,6 @@ export const SAMPLE_SCANS: SampleScan[] = [
   { id: 'non-demented', label: 'Non Demented', path: '/samples/non-demented.jpg' },
   { id: 'very-mild', label: 'Very Mild', path: '/samples/very-mild.jpg' },
   { id: 'mild', label: 'Mild', path: '/samples/mild.jpg' },
-  { id: 'moderate', label: 'Moderate', path: '/samples/moderate.jpg' },
 ]
 
 export interface HealthResponse {

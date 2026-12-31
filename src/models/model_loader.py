@@ -2,7 +2,7 @@ from .cnn import CustomCNN
 from .resnet import get_resnet50
 from .efficientnet import get_efficientnet_b0
 
-def get_model(model_name, num_classes=4):
+def get_model(model_name, num_classes=3):
     if model_name == 'custom_cnn':
         return CustomCNN(num_classes=num_classes)
     elif model_name == 'resnet50':

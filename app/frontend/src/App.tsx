@@ -30,7 +30,7 @@ function getInitialUrlState(): {
   const rawView = params.get('view') as ViewerMode | null
   const rawTarget = params.get('target')
   const parsedTarget =
-    rawTarget !== null && /^[0-3]$/.test(rawTarget) ? Number(rawTarget) : null
+    rawTarget !== null && /^[0-2]$/.test(rawTarget) ? Number(rawTarget) : null
 
   return {
     model: rawModel && VALID_MODELS.has(rawModel) ? rawModel : 'custom_cnn',

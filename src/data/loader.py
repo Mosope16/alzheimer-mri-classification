@@ -5,10 +5,10 @@ import torch
 from torch.utils.data import Dataset
 from PIL import Image
 
-# Canonical alphabetical order matching sorted folder names in data/Data/
+# Canonical alphabetical order matching merged classes (Moderate Dementia -> Mild Dementia)
+CLASS_MERGE = {"Moderate Dementia": "Mild Dementia"}
 CLASS_NAMES = [
     "Mild Dementia",
-    "Moderate Dementia",
     "Non Demented",
     "Very mild Dementia",
 ]
@@ -39,15 +39,21 @@ class MRIDataset(Dataset):
         self.transform = transform
         self.samples = []
 
-        self.classes = sorted([d for d in os.listdir(root_dir) if os.path.isdir(os.path.join(root_dir, d))])
+        self.classes = list(CLASS_NAMES)
+        class_to_idx = {name: i for i, name in enumerate(self.classes)}
+        folders = sorted([d for d in os.listdir(root_dir) if os.path.isdir(os.path.join(root_dir, d))])
 
-        for class_name in self.classes:
-            class_path = os.path.join(root_dir, class_name)
+        for folder_name in folders:
+            target_class = CLASS_MERGE.get(folder_name, folder_name)
+            if target_class not in class_to_idx:
+                continue
+            class_path = os.path.join(root_dir, folder_name)
+            label = class_to_idx[target_class]
             for filename in os.listdir(class_path):
                 if filename.endswith(('.jpg', '.jpeg', '.png')):
                     subject_id = filename[:9]
                     if subject_ids is None or subject_id in subject_ids:
-                        self.samples.append((os.path.join(class_path, filename), self.classes.index(class_name)))
+                        self.samples.append((os.path.join(class_path, filename), label))
 
     def __len__(self):
         return len(self.samples)

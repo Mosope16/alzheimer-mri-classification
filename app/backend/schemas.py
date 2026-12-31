@@ -17,7 +17,7 @@ class PredictionResponse(BaseModel):
 class GradCAMRequest(BaseModel):
     image: str = Field(..., min_length=1, max_length=14_000_000, description="Base64 encoded image")
     model_name: str = Field(default="custom_cnn", description="Model to use for Grad-CAM")
-    target_class: Optional[int] = Field(default=None, ge=0, le=3, description="Target class index (0-3, optional)")
+    target_class: Optional[int] = Field(default=None, ge=0, le=2, description="Target class index (0-2, optional)")
 
 
 class GradCAMResponse(BaseModel):
