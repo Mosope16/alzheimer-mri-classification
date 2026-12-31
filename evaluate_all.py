@@ -64,7 +64,8 @@ def evaluate_model(model_name, checkpoint_path, test_subjects, config):
     ])
 
     test_dataset = MRIDataset(config["data_dir"], transform=val_transform, subject_ids=test_subjects)
-    test_loader = DataLoader(test_dataset, batch_size=config["batch_size"], shuffle=False, num_workers=0)
+    num_workers = config.get("num_workers", 2 if device.type == "cuda" else 0)
+    test_loader = DataLoader(test_dataset, batch_size=config["batch_size"], shuffle=False, num_workers=num_workers, pin_memory=(device.type == "cuda"))
 
     class_names = test_dataset.classes
     model = get_model(model_name, num_classes=len(class_names)).to(device)

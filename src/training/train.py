@@ -136,8 +136,10 @@ def train_model(model_name, config):
     train_dataset = MRIDataset(config["data_dir"], transform=train_transform, subject_ids=train_subjects)
     val_dataset = MRIDataset(config["data_dir"], transform=val_transform, subject_ids=val_subjects)
 
-    train_loader = DataLoader(train_dataset, batch_size=config["batch_size"], shuffle=True, num_workers=0)
-    val_loader = DataLoader(val_dataset, batch_size=config["batch_size"], shuffle=False, num_workers=0)
+    num_workers = config.get("num_workers", 2 if device.type == "cuda" else 0)
+    pin_memory = device.type == "cuda"
+    train_loader = DataLoader(train_dataset, batch_size=config["batch_size"], shuffle=True, num_workers=num_workers, pin_memory=pin_memory)
+    val_loader = DataLoader(val_dataset, batch_size=config["batch_size"], shuffle=False, num_workers=num_workers, pin_memory=pin_memory)
 
     num_classes = len(train_dataset.classes) if hasattr(train_dataset, 'classes') else 4
     model = get_model(model_name, num_classes=num_classes).to(device)
