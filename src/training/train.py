@@ -6,7 +6,8 @@ import torch.optim as optim
 from torch.utils.data import DataLoader
 from torchvision import transforms
 
-from src.data.loader import MRIDataset, get_subject_split
+from sklearn.metrics import f1_score
+from src.data.loader import CLASS_NAMES, MRIDataset, load_split_subjects
 from src.models import get_model
 
 
@@ -94,6 +95,8 @@ def validate(model, dataloader, criterion, device, use_amp=False):
     running_loss = 0.0
     correct = 0
     total = 0
+    all_preds = []
+    all_labels = []
 
     with torch.no_grad():
         for images, labels in dataloader:
@@ -111,10 +114,13 @@ def validate(model, dataloader, criterion, device, use_amp=False):
             _, predicted = torch.max(outputs, 1)
             total += labels.size(0)
             correct += (predicted == labels).sum().item()
+            all_preds.extend(predicted.cpu().tolist())
+            all_labels.extend(labels.cpu().tolist())
 
     epoch_loss = running_loss / total
     epoch_acc = correct / total
-    return epoch_loss, epoch_acc
+    macro_f1 = f1_score(all_labels, all_preds, average="macro", zero_division=0)
+    return epoch_loss, epoch_acc, float(macro_f1)
 
 
 def train_model(model_name, config):
@@ -123,8 +129,9 @@ def train_model(model_name, config):
 
     train_transform, val_transform = get_transforms(config["image_size"])
 
-    train_subjects, val_subjects = get_subject_split(config["data_dir"], config["train_split"])
-    print(f"Train subjects: {len(train_subjects)}, Val subjects: {len(val_subjects)}")
+    splits_dir = config.get("splits_dir", "data/splits")
+    train_subjects, val_subjects, _ = load_split_subjects(splits_dir)
+    print(f"Loaded disjoint splits from {splits_dir}: Train={len(train_subjects)}, Val={len(val_subjects)}")
 
     train_dataset = MRIDataset(config["data_dir"], transform=train_transform, subject_ids=train_subjects)
     val_dataset = MRIDataset(config["data_dir"], transform=val_transform, subject_ids=val_subjects)
@@ -144,7 +151,7 @@ def train_model(model_name, config):
     from collections import Counter
     counts = Counter(label for _, label in train_dataset.samples)
     weights = torch.tensor(
-        [len(train_dataset.samples) / counts[c] for c in range(len(counts))],
+        [len(train_dataset.samples) / counts[c] for c in range(num_classes)],
         dtype=torch.float32,
     )
     criterion = nn.CrossEntropyLoss(weight=weights.to(device))
@@ -155,7 +162,7 @@ def train_model(model_name, config):
     scaler = torch.cuda.amp.GradScaler() if config.get("use_amp", False) and device.type == 'cuda' else None
     use_amp = config.get("use_amp", False) and device.type == 'cuda'
 
-    best_val_acc = 0.0
+    best_macro_f1 = -1.0
     output_dir = config["output_dir"]
     os.makedirs(output_dir, exist_ok=True)
 
@@ -169,25 +176,28 @@ def train_model(model_name, config):
             print(f"  Backbone unfrozen for {model_name} at epoch {epoch+1}")
 
         train_loss, train_acc = train_one_epoch(model, train_loader, criterion, optimizer, device, scaler, use_amp)
-        val_loss, val_acc = validate(model, val_loader, criterion, device, use_amp)
+        val_loss, val_acc, val_macro_f1 = validate(model, val_loader, criterion, device, use_amp)
 
         print(f"Epoch {epoch+1}/{config['num_epochs']}: "
               f"Train Loss: {train_loss:.4f}, Train Acc: {train_acc:.4f}, "
-              f"Val Loss: {val_loss:.4f}, Val Acc: {val_acc:.4f}")
+              f"Val Loss: {val_loss:.4f}, Val Acc: {val_acc:.4f}, Val Macro F1: {val_macro_f1:.4f}")
 
-        if val_acc > best_val_acc:
-            best_val_acc = val_acc
+        if val_macro_f1 > best_macro_f1:
+            best_macro_f1 = val_macro_f1
             checkpoint_path = os.path.join(output_dir, f"{model_name}_best.pth")
             torch.save({
                 'epoch': epoch,
                 'model_state_dict': model.state_dict(),
                 'optimizer_state_dict': optimizer.state_dict(),
                 'val_acc': val_acc,
+                'val_loss': val_loss,
+                'val_macro_f1': val_macro_f1,
                 'model_name': model_name,
+                'class_names': list(train_dataset.classes) if hasattr(train_dataset, 'classes') else list(CLASS_NAMES),
             }, checkpoint_path)
-            print(f"  Saved best model to {checkpoint_path}")
+            print(f"  Saved best model to {checkpoint_path} (Macro F1: {val_macro_f1:.4f})")
 
-    return best_val_acc
+    return best_macro_f1
 
 
 def main():
@@ -198,8 +208,8 @@ def main():
         print(f"\n{'='*50}")
         print(f"Training {model_name}")
         print(f"{'='*50}")
-        best_acc = train_model(model_name, config)
-        print(f"Best validation accuracy for {model_name}: {best_acc:.4f}")
+        best_f1 = train_model(model_name, config)
+        print(f"Best validation Macro F1 for {model_name}: {best_f1:.4f}")
 
 
 if __name__ == "__main__":

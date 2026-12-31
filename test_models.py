@@ -2,7 +2,7 @@ import torch
 from src.models.model_loader import get_model
 
 def test_models():
-    for model_name in ['cnn', 'resnet50', 'efficientnet_b0']:
+    for model_name in ['custom_cnn', 'resnet50', 'efficientnet_b0']:
         print(f"Testing {model_name}...")
         model = get_model(model_name, num_classes=4)
         dummy_input = torch.randn(1, 3, 224, 224)

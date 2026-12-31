@@ -1,9 +1,11 @@
+import os
 import torch
-import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 import numpy as np
 
+from src.data.loader import CLASS_NAMES, load_split_subjects
 from src.models.custom_cnn import CustomCNN
+from src.models.cnn import CustomCNN as CanonicalCustomCNN
 from src.evaluation.metrics import compute_metrics
 from src.explainability.gradcam import generate_gradcam
 
@@ -18,8 +20,7 @@ def test_compute_metrics():
     dataloader = DataLoader(dataset, batch_size=4)
 
     device = torch.device("cpu")
-    class_names = ["Non Demented", "Very Mild", "Mild", "Moderate"]
-    metrics = compute_metrics(model, dataloader, device, class_names=class_names)
+    metrics = compute_metrics(model, dataloader, device, class_names=CLASS_NAMES)
 
     assert "accuracy" in metrics
     assert "confusion_matrix" in metrics
@@ -42,7 +43,27 @@ def test_gradcam_generation():
     print("generate_gradcam test passed.")
 
 
+def test_class_names_match_data_dirs():
+    data_dir = "data/Data"
+    if os.path.isdir(data_dir):
+        disk_classes = sorted(
+            d for d in os.listdir(data_dir) if os.path.isdir(os.path.join(data_dir, d))
+        )
+        assert CLASS_NAMES == disk_classes, f"{CLASS_NAMES} != {disk_classes}"
+    assert CustomCNN is CanonicalCustomCNN
+
+
+def test_splits_are_disjoint():
+    if os.path.isdir("data/splits"):
+        train_s, val_s, test_s = load_split_subjects("data/splits")
+        assert len(train_s & val_s) == 0
+        assert len(train_s & test_s) == 0
+        assert len(val_s & test_s) == 0
+
+
 if __name__ == "__main__":
     test_compute_metrics()
     test_gradcam_generation()
+    test_class_names_match_data_dirs()
+    test_splits_are_disjoint()
     print("All evaluation & explainability tests passed!")

@@ -33,7 +33,8 @@ def create_splits():
     labels = [subject_to_class[s] for s in subjects]
 
     # Stratified split: 70% train, 15% val, 15% test
-    # Removed stratify to avoid issues with classes having too few subjects
+    # shortcut: Moderate Dementia has only 2 subjects, so unstratified 3-way split leaves 0 in test;
+    # upgrade to stratified split once the class is merged into Mild Dementia (3-class) or more subjects are added.
     train_subjects, temp_subjects = train_test_split(
         subjects, test_size=0.3, random_state=SEED
     )
@@ -51,6 +52,12 @@ def create_splits():
     for split_name, subjs in splits.items():
         with open(os.path.join(SPLITS_DIR, f"{split_name}.json"), "w") as f:
             json.dump(subjs, f, indent=4)
+        counts = defaultdict(int)
+        for s in subjs:
+            counts[subject_to_class[s]] += 1
+        missing = [c for c in classes if counts[c] == 0]
+        if missing:
+            print(f"WARNING: {split_name} split has 0 subjects for class(es): {', '.join(missing)}")
 
     print(f"Splits created: Train={len(train_subjects)}, Val={len(val_subjects)}, Test={len(test_subjects)}")
     print(f"Total unique subjects: {len(subjects)}")

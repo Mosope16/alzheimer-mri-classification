@@ -1,5 +1,7 @@
 data_dir: "data/Data"
+splits_dir: "data/splits"
 output_dir: "models/checkpoints"
+results_dir: "results"
 train_split: 0.7
 batch_size: 8
 num_epochs: 15
@@ -9,5 +11,6 @@ random_seed: 42
 use_amp: true
 freeze_backbone_epochs: 5
 models:
+  - "custom_cnn"
   - "resnet50"
   - "efficientnet_b0"

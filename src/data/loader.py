@@ -1,8 +1,37 @@
 import os
+import json
 import random
 import torch
 from torch.utils.data import Dataset
 from PIL import Image
+
+# Canonical alphabetical order matching sorted folder names in data/Data/
+CLASS_NAMES = [
+    "Mild Dementia",
+    "Moderate Dementia",
+    "Non Demented",
+    "Very mild Dementia",
+]
+
+
+def load_split_subjects(splits_dir="data/splits"):
+    """Load disjoint train/val/test subject ID sets from JSON split files."""
+    splits = {}
+    for name in ("train", "val", "test"):
+        path = os.path.join(splits_dir, f"{name}.json")
+        with open(path, "r") as f:
+            splits[name] = set(json.load(f))
+
+    train_val = splits["train"] & splits["val"]
+    train_test = splits["train"] & splits["test"]
+    val_test = splits["val"] & splits["test"]
+    if train_val or train_test or val_test:
+        raise ValueError(
+            f"Subject leakage detected across splits in {splits_dir}: "
+            f"train∩val={len(train_val)}, train∩test={len(train_test)}, val∩test={len(val_test)}"
+        )
+    return splits["train"], splits["val"], splits["test"]
+
 
 class MRIDataset(Dataset):
     def __init__(self, root_dir, transform=None, subject_ids=None):
@@ -10,15 +39,15 @@ class MRIDataset(Dataset):
         self.transform = transform
         self.samples = []
 
-        classes = sorted([d for d in os.listdir(root_dir) if os.path.isdir(os.path.join(root_dir, d))])
+        self.classes = sorted([d for d in os.listdir(root_dir) if os.path.isdir(os.path.join(root_dir, d))])
 
-        for class_name in classes:
+        for class_name in self.classes:
             class_path = os.path.join(root_dir, class_name)
             for filename in os.listdir(class_path):
                 if filename.endswith(('.jpg', '.jpeg', '.png')):
                     subject_id = filename[:9]
                     if subject_ids is None or subject_id in subject_ids:
-                        self.samples.append((os.path.join(class_path, filename), classes.index(class_name)))
+                        self.samples.append((os.path.join(class_path, filename), self.classes.index(class_name)))
 
     def __len__(self):
         return len(self.samples)

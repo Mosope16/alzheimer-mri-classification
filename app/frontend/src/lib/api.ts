@@ -1,8 +1,8 @@
 export const CLASS_NAMES = [
+  'Mild Dementia',
+  'Moderate Dementia',
   'Non Demented',
-  'Very Mild',
-  'Mild',
-  'Moderate',
+  'Very mild Dementia',
 ] as const
 
 export type ModelName = 'custom_cnn' | 'resnet50' | 'efficientnet_b0'
@@ -14,7 +14,7 @@ export interface ModelOption {
 }
 
 export const MODEL_OPTIONS: ModelOption[] = [
-  { id: 'custom_cnn', label: 'Custom CNN', detail: '4-block convolutional' },
+  { id: 'custom_cnn', label: 'Custom CNN', detail: '3-block convolutional' },
   { id: 'resnet50', label: 'ResNet50', detail: 'Residual backbone' },
   { id: 'efficientnet_b0', label: 'EfficientNet-B0', detail: 'Compound-scaled' },
 ]

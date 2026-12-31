@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 from typing import Dict, List, Optional, Tuple
 
+from src.data.loader import CLASS_NAMES
 from src.models import get_model
 from src.explainability.gradcam import generate_gradcam
 
@@ -17,7 +18,7 @@ class ModelPredictor:
         self.checkpoint_dir = checkpoint_dir
         self.device = torch.device("cpu")
         self.models: Dict[str, torch.nn.Module] = {}
-        self.class_names = ["Non Demented", "Very Mild", "Mild", "Moderate"]
+        self.class_names = list(CLASS_NAMES)
         self.transform = self._get_transform()
         self._load_models()
 
